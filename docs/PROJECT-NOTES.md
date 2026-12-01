@@ -1,6 +1,6 @@
 # Bassline YF-21 - project notes (for contributors and for resuming work)
 
-Last updated: 2026-11-14, version 0.1.4. License: AGPL-3.0-or-later, copyright LexLongcoding.
+Last updated: 2026-12-01, version 0.1.5. License: AGPL-3.0-or-later, copyright LexLongcoding.
 Sister project: Decu6000 (drum machine) - same fonts, colours, knob drawing, LCD, patch system and MIDI learn.
 
 ## What it is
@@ -34,6 +34,13 @@ Name is a Macross Plus reference (owner's choice). References: Roland TB-303, Ko
 - **Recording**: REC + stopped = step record at the cursor; REC + PLAY = live record, quantised to the
   nearest step (the step is suppressed for the rest of that pass so it isn't heard twice). Legato = slide on
   the previous recorded step. Recording always goes into the selected (edit) slot.
+- **TIE** (v0.1.5, owner's request): step flag bit 9 (`Pat::Tie`, still 3 hex digits, so old files load).
+  A tie step (gate on + tie) emits no NoteOn; the previous step holds its gate into it (`next.isTie()` sets
+  the hold, same mechanism as slide). `chainSlide` = SLIDE on the note or any of its ties (303: slide belongs
+  to the note), so the glide happens after the last tie; the next note doesn't inherit it.
+  Tie after a rest = silent (303). The tie step's note / accent / octave are kept but ignored (faded in the
+  grid). `Bank::sounding()` walks back over ties for the UI. Factory text: `=`. Live record never writes
+  ties (a held key isn't turned into ties) - step record has a TIE button.
 - **Patterns** are lock-free: every step is one atomic word (Pattern.h); the UI and the audio thread both
   write. Bank (16 slots + names + length) is saved with the project. Library files: .yfpattern XML with
   steps, length, swing, gate. Factory patterns are written as text in FactoryPatterns.h.
@@ -59,7 +66,7 @@ Name is a Macross Plus reference (owner's choice). References: Roland TB-303, Ko
 | `Source/AcidVoice.h` | The voice: glide, envelopes, accent sweep, oscs, filter, effects |
 | `Source/Oscillator.h`, `Wavetables.h` | Oscillators and generated wavetables |
 | `Source/Filter.h`, `Envelope.h`, `Lfo.h`, `Effects.h` | DSP building blocks |
-| `Source/Pattern.h`, `Sequencer.h` | Step format, atomic 16-slot bank, step clock (swing, gate, slide rules) |
+| `Source/Pattern.h`, `Sequencer.h` | Step format, atomic 16-slot bank, step clock (swing, gate, slide / tie rules) |
 | `Source/PluginProcessor.*` | MIDI modes, trigger/transpose stacks, recording, host sync, CC learn, state |
 | `Source/PatchManager.*`, `FactoryPatches.h` | Sound patches (from Decu6000) |
 | `Source/PatternManager.*`, `FactoryPatterns.h` | Pattern library |
@@ -72,7 +79,7 @@ Name is a Macross Plus reference (owner's choice). References: Roland TB-303, Ko
 
 ## Testing
 - `Tests/voice_render_test.cpp` (no JUCE) - 26 renders / checks.
-- `YF21Tests` (`-DYF21_BUILD_TESTS=ON`) - 69 checks + editor screenshots; `YF21HostTest` loads the .vst3.
+- `YF21Tests` (`-DYF21_BUILD_TESTS=ON`) - 76 checks + editor screenshots; `YF21HostTest` loads the .vst3.
 - Headless Linux machines without ALSA / Xrandr headers: configure with `-DYF21_HEADLESS_TEST_BUILD=ON`
   and `CXXFLAGS="-DJUCE_USE_XRANDR=0 -DJUCE_USE_XINERAMA=0 -DJUCE_USE_XCURSOR=0 -DJUCE_USE_XRENDER=0"`
   (the flags reach JUCE's juceaide helper build too).

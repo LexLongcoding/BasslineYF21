@@ -8,7 +8,7 @@
 // Built-in patterns, written as text: one token per step.
 //   note name C C# D D# E F F# G G# A A# B C'   (C' = the top C)
 //   then any modifiers: ^ octave up, v octave down, > accent, ~ slide
-//   "-" = rest
+//   "-" = rest, "=" = tie (hold the previous note; "=~" = tie, then slide into the next)
 namespace FactoryPatterns
 {
     struct Def { const char* name; int length; const char* steps; float swing; float gate; };
@@ -42,6 +42,7 @@ namespace FactoryPatterns
                 if (tok[c] == 'v') s.down = true;
                 if (tok[c] == '>') s.accent = true;
                 if (tok[c] == '~') s.slide = true;
+                if (tok[c] == '=') s.tie = true;
             }
         }
         return p;

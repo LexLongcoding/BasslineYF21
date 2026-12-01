@@ -1,4 +1,15 @@
-## Bassline YF-21 v0.1.4
+## Bassline YF-21 v0.1.5
+
+- New: **TIE** for sequencer steps, as on the 303. A tied step plays no new note: the note before it keeps
+  sounding through the step without retriggering, so chained ties make long notes. A SLIDE on the note or on
+  any of its tied steps glides into the next note after the last tie (as on the 303, where slide belongs to the
+  note); a tie after a rest stays silent. The grid has a new TIE row (mint), tied steps show
+  a bar and the held note in the NOTE row, and a **TIE** button enters ties while step recording.
+- Pattern text (factory patterns): `=` is a tie, `=~` a tie that slides on.
+- Patterns and projects saved by older versions load and play exactly as before (no ties, no change).
+- Patterns with ties opened in an older version play their tied steps as ordinary notes.
+
+## v0.1.4
 
 - Changed: every pattern slot now has its **own trigger key**. Before, one setting (TRIGGER KEYS FROM) moved all 16
   keys together, so setting a key for one pattern changed the others. Now: select a slot and pick its key in

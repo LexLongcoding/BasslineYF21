@@ -7,7 +7,7 @@
 
 namespace SeqSymbols
 {
-    enum Kind { Rest, Slide, Accent, OctUp, OctDown };
+    enum Kind { Rest, Tie, Slide, Accent, OctUp, OctDown };
     void draw (juce::Graphics&, Kind, juce::Rectangle<float> area, juce::Colour);
 }
 
@@ -23,10 +23,10 @@ public:
     void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
     void tick();
 
-    static constexpr int headerW = 92, ledH = 22, noteH = 44, modH = 27;
+    static constexpr int headerW = 92, ledH = 22, noteH = 42, modH = 23;
 
 private:
-    enum Row { LedRow, NoteRow, RestRow, SlideRow, AccentRow, UpRow, DownRow, None };
+    enum Row { LedRow, NoteRow, RestRow, TieRow, SlideRow, AccentRow, UpRow, DownRow, None };
     Row rowAt (int y) const;
     int columnAt (int x) const;
     juce::Rectangle<int> cell (int col, Row row) const;
@@ -116,7 +116,7 @@ private:
     SlotStrip slots;
     LcdDisplay patternLcd { Theme::orange };
     juce::TextButton lenDown { "-" }, lenUp { "+" }, shiftLeft { "<" }, shiftRight { ">" },
-                     randButton { "RANDOM" }, clearButton { "CLEAR" }, restButton { "REST" };
+                     randButton { "RANDOM" }, clearButton { "CLEAR" }, restButton { "REST" }, tieButton { "TIE" };
     StepGrid grid;
 
     juce::Rectangle<int> leftArea, lenArea, statusArea, kbLabelArea;

@@ -7,6 +7,7 @@
 
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include "FactoryPatterns.h"
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <cstdio>
 
@@ -318,6 +319,82 @@ int main (int argc, char** argv)
         check (rms (x, 6000 + 3500, 12000) < rms (x, 6000, 8000) * 0.5f, "step after the slide closes at its own gate length");
     }
 
+    // ---------------------------------------------------------------- 303 tie in the sequencer
+    {
+        // event level: C, tie, tie+slide, E, rest, tie-after-rest
+        Pat::Bank bank;
+        Pat::Pattern pat = Pat::Pattern::empty();
+        pat.length = 8;
+        pat.steps[0] = {};                                              // C
+        pat.steps[1] = {}; pat.steps[1].tie = true; pat.steps[1].note = 7;   // tie (its own note is ignored)
+        pat.steps[2] = {}; pat.steps[2].tie = true; pat.steps[2].slide = true;
+        pat.steps[3] = {}; pat.steps[3].note = 4;                       // E: glides in from the tied C
+        pat.steps[5] = {}; pat.steps[5].tie = true;                     // after a rest: stays silent
+        bank.store (0, pat);
+        Sequencer seq;
+        seq.setTiming (1.0 / 128.0, 0.0f, 0.5f);                        // 128 ticks per step (exact in binary)
+        seq.start (0, 0.0, 0);
+        struct Rec { int tick; Sequencer::Event e; };
+        std::vector<Rec> evs;
+        Sequencer::Event buf[4];
+        for (int t = 0; t < 1000; ++t)
+            for (int i = 0, n = seq.tick (bank, buf); i < n; ++i)
+                evs.push_back ({ t, buf[i] });
+        const bool shape = evs.size() == 3
+            && evs[0].e.type == Sequencer::Event::NoteOn && evs[0].e.note == Pat::baseNote && evs[0].tick == 0
+            && evs[1].e.type == Sequencer::Event::NoteOn && evs[1].e.note == Pat::baseNote + 4 && evs[1].e.legato && evs[1].tick == 384
+            && evs[2].e.type == Sequencer::Event::NoteOff && evs[2].tick == 448;
+        check (shape, "tie: held through tied steps, no retrigger, slide on the last tie glides on, tie after a rest is silent");
+        {
+            // 303 style: SLIDE on the note itself, then ties - the glide comes after the last tie
+            Pat::Pattern a = Pat::Pattern::empty();
+            a.length = 8;
+            a.steps[0] = {}; a.steps[0].slide = true;
+            a.steps[1] = {}; a.steps[1].tie = true;
+            a.steps[2] = {}; a.steps[2].tie = true;
+            a.steps[3] = {}; a.steps[3].note = 4;
+            a.steps[4] = {}; a.steps[4].note = 7;                       // E has no slide: G retriggers
+            bank.store (1, a);
+            Sequencer sq;
+            sq.setTiming (1.0 / 128.0, 0.0f, 0.5f);
+            sq.start (1, 0.0, 0);
+            std::vector<Rec> ev2;
+            for (int t = 0; t < 1000; ++t)
+                for (int i = 0, n = sq.tick (bank, buf); i < n; ++i)
+                    ev2.push_back ({ t, buf[i] });
+            const bool ok2 = ev2.size() == 5
+                && ev2[0].e.type == Sequencer::Event::NoteOn && ev2[0].tick == 0
+                && ev2[1].e.type == Sequencer::Event::NoteOn && ev2[1].tick == 384 && ev2[1].e.legato
+                && ev2[2].e.type == Sequencer::Event::NoteOff && ev2[2].tick == 448
+                && ev2[3].e.type == Sequencer::Event::NoteOn && ev2[3].tick == 512 && ! ev2[3].e.legato
+                && ev2[4].e.type == Sequencer::Event::NoteOff && ev2[4].tick == 576;
+            check (ok2, "tie: SLIDE on the note (303 style) glides after the last tie; the next note doesn't inherit it");
+        }
+        check (bank.sounding (0, 2).gate && bank.sounding (0, 2).note == 0 && ! bank.sounding (0, 5).gate,
+               "tie: Bank::sounding finds the held note (and none after a rest)");
+        Pat::Pattern q;
+        check (q.stepsFromString (pat.stepsToString()) && q.steps[1].tie && q.steps[2].tie && q.steps[2].slide && ! q.steps[3].tie,
+               "tie: survives the step text round trip");
+        const auto fp = FactoryPatterns::parse ({ "T", 16, "C = =~ E - =", 0.0f, 0.5f });
+        check (! fp.steps[0].tie && fp.steps[1].isTie() && fp.steps[2].isTie() && fp.steps[2].slide && ! fp.steps[4].gate && fp.steps[5].isTie(),
+               "tie: pattern text '=' parses");
+    }
+    {
+        // audio: a tied note keeps sounding past its gate length (gate 50%)
+        auto p = fresh();
+        setParam (*p, "seq_sync", 0.0f);
+        setParam (*p, "seq_tempo", 120.0f);
+        setParam (*p, "seq_gate", 0.5f);
+        Pat::Pattern pat = Pat::Pattern::empty();
+        pat.steps[0] = {};                                     // C
+        pat.steps[1] = {}; pat.steps[1].tie = true;            // held on
+        p->bank.store (0, pat);
+        setParam (*p, "amp_sustain", 1.0f);
+        auto x = render (*p, 0.5, { { 0, juce::MidiMessage::noteOn (1, 24, 0.8f) } });
+        check (rms (x, 4500, 6000) > 0.05f, "tie: the note before a tie holds its gate into it");
+        check (rms (x, 9000 + 2500, 12000) < rms (x, 6000, 8000) * 0.5f, "tie: the tied step closes at its own gate length");
+    }
+
     // ---------------------------------------------------------------- stuck notes (bug report 2026-11-14)
     {
         // a higher note starts just before the slot key and ends while the slot is held
@@ -601,6 +678,12 @@ int main (int argc, char** argv)
             // step record: stopped, REC armed, cursor on step 5
             e->setLearnMode (false);
             render (*p, 0.3, { { 0, juce::MidiMessage::noteOff (1, 24) } });
+            for (int i : { 1, 9 })   // show a couple of ties in the manual's sequencer picture
+            {
+                auto s = p->bank.get (0, i);
+                s.gate = s.tie = true;
+                p->bank.set (0, i, s);
+            }
             p->setRecord (true);
             p->setEditStep (4);
             for (int i = 0; i < 3; ++i) { render (*p, 0.05); juce::MessageManager::getInstance()->runDispatchLoopUntil (40); }

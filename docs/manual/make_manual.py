@@ -16,7 +16,7 @@ from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.enums import TA_CENTER
 from reportlab.platypus import (BaseDocTemplate, PageTemplate, Frame, Paragraph, Spacer, Table,
                                 TableStyle, Image, PageBreak, KeepTogether, NextPageTemplate, CondPageBreak)
-from reportlab.graphics.shapes import Drawing, Circle, Line, Path, Polygon, PolyLine
+from reportlab.graphics.shapes import Drawing, Circle, Line, Path, Polygon, PolyLine, Rect
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 
@@ -41,6 +41,7 @@ SOFT   = colors.HexColor("#F3F1FB")
 RULE   = colors.HexColor("#D8D2FF")
 MUTED  = colors.HexColor("#5E5885")
 TEAL   = colors.HexColor("#1F6F86")
+GREEN  = colors.HexColor("#1E8A55")   # the plugin's mint TIE colour, darkened for paper
 MAGENTA = colors.HexColor("#8E1D57")
 
 S = {
@@ -99,10 +100,15 @@ def shot(name, width=6.5 * inch, caption=None):
 def symbol(kind, size=18):
     d = Drawing(size, size)
     s = float(size)
-    col = {"rest": INK, "slide": TEAL, "accent": PINK, "up": ORANGE, "down": ORANGE}[kind]
+    col = {"rest": INK, "tie": GREEN, "slide": TEAL, "accent": PINK, "up": ORANGE, "down": ORANGE}[kind]
     if kind == "rest":
         d.add(Circle(s / 2, s / 2, s * 0.32, strokeColor=col, strokeWidth=s * 0.09, fillColor=None))
         d.add(Line(s * 0.27, s * 0.27, s * 0.73, s * 0.73, strokeColor=col, strokeWidth=s * 0.09))
+    elif kind == "tie":
+        y, x0, x1 = s * 0.5, s * 0.14, s * 0.9
+        d.add(Rect(x0, y - s * 0.22, s * 0.1, s * 0.44, fillColor=col, strokeColor=None))
+        d.add(Rect(x0, y - s * 0.06, x1 - x0 - s * 0.16, s * 0.12, fillColor=col, strokeColor=None))
+        d.add(Polygon([x1, y, x1 - s * 0.24, y + s * 0.16, x1 - s * 0.24, y - s * 0.16], fillColor=col, strokeColor=None))
     elif kind == "slide":
         y = s * 0.38
         p = Path(strokeColor=col, strokeWidth=s * 0.1, fillColor=None, strokeLineCap=1)
@@ -236,7 +242,7 @@ story += bullets([
     "<b>Real slide and accent</b> - slides glide without retriggering; accents punch harder and push the filter "
     "further on every accent in a row.",
     "<b>Amp envelope, wave folder and distortion</b>, an oscilloscope and an output meter.",
-    "<b>Sequencer</b> - 16 steps with REST, SLIDE, ACCENT, OCTAVE UP and OCTAVE DOWN per step, 16 pattern slots, "
+    "<b>Sequencer</b> - 16 steps with REST, TIE, SLIDE, ACCENT, OCTAVE UP and OCTAVE DOWN per step, 16 pattern slots, "
     "live and step recording, swing, gate, length 1-16 and a random acid-line generator.",
     "<b>Two ways to play from a DAW</b> - PATTERN mode (hold a key to play a pattern slot, other keys transpose it) "
     "and FREE mode (a normal synth: overlapping notes slide, hard notes accent).",
@@ -437,9 +443,12 @@ story += [P("9  The sequencer", "h1"),
           P("The grid", "h2"),
           P("Each of the 16 columns is a step. The <b>STEP</b> row lights up as the pattern plays. The <b>NOTE</b> row shows "
             "each step's note, from C to the C above (shown as C'), with a small bar showing where it sits in the octave. "
-            "Under it are the five modifier rows, each with its own symbol:")]
+            "Under it are the six modifier rows, each with its own symbol:")]
 sym_rows = [["", "MODIFIER", "WHAT IT DOES"],
             [symbol("rest"), "<b>REST</b>", "No note on this step - the gate closes. A rest also shows in the NOTE row."],
+            [symbol("tie"), "<b>TIE</b>", "Holds the previous note through this step: no new note, no retrigger. The NOTE "
+             "row shows a bar and the note being held. Chain ties for long notes. A tie after a rest stays silent; "
+             "this step's own note, accent and octave are ignored (shown faded)."],
             [symbol("slide"), "<b>SLIDE</b>", "Slides from this step into the next one: the note is held and the pitch glides."],
             [symbol("accent"), "<b>ACCENT</b>", "Louder and punchier, with a short, bright filter snap (section 7)."],
             [symbol("up"), "<b>OCT UP</b>", "Plays the note one octave higher. Also shown on the note."],
@@ -451,6 +460,9 @@ story += bullets([
     "into a note. When stopped, clicking a note lets you hear it.",
     "<b>Modifiers:</b> click a cell to switch it on or off. Drag across the row to paint several steps at once. "
     "OCT UP and OCT DN switch each other off.",
+    "<b>Tie:</b> a SLIDE on the note or on any of its tied steps glides from the held note into the next note, "
+    "after the last tie (as on the 303). Clicking the NOTE "
+    "cell of a tied step turns it back into a normal note.",
     "Steps past the pattern's length are dimmed and don't play.",
 ])
 story += [P("Slots and the toolbar", "h2")]
@@ -463,14 +475,15 @@ story += bullets([
     "<b>LEN - / +</b> - pattern length, 1 to 16 steps. Odd lengths make lines that drift against the bar.",
     "<b>&lt; &gt;</b> - shift the whole pattern one step earlier or later.",
     "<b>RANDOM</b> - writes a new random acid line into the slot (keeps the length).",
-    "<b>CLEAR</b> - empties the slot.  <b>REST</b> - enters a rest while step recording.",
+    "<b>CLEAR</b> - empties the slot.  <b>REST</b> - enters a rest while step recording.  "
+    "<b>TIE</b> - holds the previous note through the cursor step while step recording.",
 ])
 story += [P("Left column", "h2")]
 story += bullets([
     "<b>PLAY</b> - plays the selected slot inside the plugin.  <b>REC</b> - record (section 10).",
     "<b>PLAY MODE, PATTERN START, TRIGGER KEYS</b> - how the plugin answers MIDI from your DAW (section 11).",
     f"<b>SWING</b> - delays every second 16th note, from straight ({M('50%')}) to a heavy shuffle ({M('75%')}).",
-    "<b>GATE</b> - how long each note is held, as a fraction of a step. Short = staccato, long = legato. Slides always hold.",
+    "<b>GATE</b> - how long each note is held, as a fraction of a step. Short = staccato, long = legato. Slides and ties always hold.",
     "<b>Keyboard</b> - 13 keys from C to C, like the original. Play it to hear notes and to step record. "
     "<b>KEYS OCT - / +</b> moves it an octave; <b>ACC</b> makes it play accented notes.",
 ])
@@ -490,6 +503,7 @@ story += bullets([
     "<b>Slide:</b> hold the first note while you play the next (legato). On the on-screen keys, drag from one key "
     "to the next.",
     "<b>Rest:</b> press <b>REST</b>.",
+    "<b>Tie:</b> press <b>TIE</b> to hold the previous note one more step (press it again for longer notes).",
     "Click a step number in the STEP row to move the cursor. At the end of the pattern it wraps back to step 1.",
 ])
 story += [P("Live record (REC on, PLAY on)", "h2"),

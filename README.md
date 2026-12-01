@@ -25,7 +25,8 @@ slide-and-accent sequencer sound - with modern extras:
 - **Scope**, output meter, master volume and tune.
 - **Sequencer** on the same page: 16 steps, 16 pattern slots saved with the project, length 1-16,
   swing, gate, random acid generator, shift, copy/paste slots. Each step has a note (C..C) and the
-  modifiers REST, SLIDE, ACCENT, OCT UP, OCT DOWN, each with its own symbol.
+  modifiers REST, TIE, SLIDE, ACCENT, OCT UP, OCT DOWN, each with its own symbol (TIE holds the
+  previous note through the step, for long notes).
 - **Live record** (quantised to the nearest step) and **step record** (yellow cursor) from MIDI or the
   13-key on-screen keyboard (C to C, like the original).
 - **Tempo display** (drag to change) and **SYNC** to the DAW's tempo and position.
@@ -56,7 +57,8 @@ slides and accents too.
 1. Click a slot (1-16) and press **REC**.
 2. **Step record** (stopped): play notes from your keyboard or the on-screen keys; each one fills the
    step under the yellow cursor and moves on. Overlap notes (or drag across the on-screen keys) for a
-   slide, play hard (or press ACC) for an accent, **REST** for a rest. Click a step number to move the cursor.
+   slide, play hard (or press ACC) for an accent, **REST** for a rest, **TIE** to hold the previous note
+  another step. Click a step number to move the cursor.
 3. **Live record** (PLAY on): play along; notes snap to the nearest step.
 4. Edit anything on the grid: drag a note up/down (or scroll), click modifier cells (drag to paint).
 5. Save it to the library from the pattern LCD menu; the 16 slots are saved with your DAW project anyway.
@@ -95,8 +97,8 @@ Control ranges, defaults and menu choices are read from `Source/Parameters.h`; s
 ### Tests
 - `Tests/voice_render_test.cpp` - DSP only, no JUCE: renders the voice through filter modes, waves and
   effects to WAV and checks levels. `g++ -std=c++17 -O2 -ISource Tests/voice_render_test.cpp`
-- `-DYF21_BUILD_TESTS=ON` builds `YF21Tests` (69 checks: per-slot trigger keys, key learn, slot switching, stuck-note cases, panic, DAW loops, transpose, FREE mode slides,
-  SYNC/RETRIG starts, host tempo, step + live record, 303 slide gating, CC learn, state round trip,
+- `-DYF21_BUILD_TESTS=ON` builds `YF21Tests` (76 checks: per-slot trigger keys, key learn, slot switching, stuck-note cases, panic, DAW loops, transpose, FREE mode slides,
+  SYNC/RETRIG starts, host tempo, step + live record, 303 slide and tie gating, CC learn, state round trip,
   every factory patch, editor screenshots) and `YF21HostTest` (loads the built .vst3 like a DAW).
 
 ## License

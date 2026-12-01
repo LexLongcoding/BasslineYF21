@@ -9,8 +9,11 @@
 // can follow the DAW exactly. tick() runs once per sample and reports note events.
 //
 // 303 rules: a step with SLIDE holds its gate into the next step (if that step is a
-// note) and the next note glides in without retriggering the envelopes. A REST step
-// closes the gate. GATE sets how long non-slide notes are held (fraction of a step).
+// note) and the next note glides in without retriggering the envelopes. A TIE step
+// plays nothing new: the note before it is held through it (a tie after a rest stays
+// silent). A SLIDE on the note or on any of its tied steps glides into the note after
+// the tie, as on the 303 (where slide belongs to the note). A REST
+// step closes the gate. GATE sets how long other notes are held (fraction of a step).
 class Sequencer
 {
 public:
@@ -29,7 +32,7 @@ public:
         slot = newSlot;
         offset = stepOffset;
         running = true;
-        gateOpen = slideHold = false;
+        gateOpen = slideHold = chainSlide = false;
         suppress = -1;
         jumpTo (position, late);
     }
@@ -121,11 +124,22 @@ public:
 
             if (s.gate && k != suppress)
             {
-                out[n++] = { Event::NoteOn, s.midiNote() + transpose, s.accent, slideHold && gateOpen };
-                gateOpen = true;
                 const auto next = bank.get (slot, (idx + 1) % len);
-                slideHold = s.slide && next.gate;
-                gateOffAt = stepTime (k) + gate;
+                if (! s.isTie())
+                {
+                    out[n++] = { Event::NoteOn, s.midiNote() + transpose, s.accent, slideHold && gateOpen };
+                    gateOpen = true;
+                    chainSlide = s.slide;
+                }
+                else
+                    chainSlide = chainSlide || s.slide;   // a slide anywhere on a tied note carries to its end
+                if (gateOpen)   // a tie extends whatever is sounding; after a rest it stays silent
+                {
+                    // hold the gate into the next step when it ties on, or when the note slides and the
+                    // next step plays (the slide happens at the end of the whole tied note)
+                    slideHold = next.gate && (next.isTie() || chainSlide);
+                    gateOffAt = stepTime (k) + gate;
+                }
             }
             else if (! s.gate)
             {
@@ -157,6 +171,7 @@ private:
     }
 
     bool running = false, gateOpen = false, slideHold = false;
+    bool chainSlide = false;     // the sounding note (or one of its ties) has SLIDE
     int slot = 0, playingStep = -1, transpose = 0;
     long long offset = 0, nextIndex = 0, suppress = -1;
     double pos = 0.0, nextTime = 0.0, gateOffAt = 0.0, stepsPerSample = 0.0;

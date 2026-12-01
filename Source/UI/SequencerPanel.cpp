@@ -11,12 +11,13 @@ namespace
 
     juce::String keyName (int note) { return juce::MidiMessage::getMidiNoteName (note, true, true, 3); }
 
-    // row colours: rest dim, slide cyan, accent pink, octave orange
+    // row colours: rest dim, tie mint, slide cyan, accent pink, octave orange
     juce::Colour rowColour (int kind)
     {
         switch (kind)
         {
             case SeqSymbols::Rest:   return text;
+            case SeqSymbols::Tie:    return mint;
             case SeqSymbols::Slide:  return cyan;
             case SeqSymbols::Accent: return pink;
             default:                 return orange;
@@ -40,7 +41,16 @@ void SeqSymbols::draw (juce::Graphics& g, Kind kind, juce::Rectangle<float> a, j
             g.drawLine (ring.getX() + s * 0.06f, ring.getBottom() - s * 0.06f, ring.getRight() - s * 0.06f, ring.getY() + s * 0.06f, s * 0.09f);
             return;
         }
-        case Slide:  // a tie arc between two dots
+        case Tie:    // a held note: a post, then a bar running on to an arrowhead
+        {
+            const float y = r.getCentreY(), x0 = r.getX() + s * 0.14f, x1 = r.getRight() - s * 0.1f;
+            g.fillRect (x0, y - s * 0.22f, s * 0.1f, s * 0.44f);
+            g.fillRect (x0, y - s * 0.06f, x1 - x0 - s * 0.16f, s * 0.12f);
+            p.addTriangle (x1, y, x1 - s * 0.24f, y - s * 0.16f, x1 - s * 0.24f, y + s * 0.16f);
+            g.fillPath (p);
+            return;
+        }
+        case Slide:  // an arc between two dots
         {
             const float y = r.getCentreY() + s * 0.12f;
             p.startNewSubPath (r.getX() + s * 0.12f, y);
@@ -72,8 +82,8 @@ void SeqSymbols::draw (juce::Graphics& g, Kind kind, juce::Rectangle<float> a, j
 //==============================================================================
 StepGrid::StepGrid (UiContext& c) : ctx (c)
 {
-    setTooltip ("Click the modifier rows to toggle (drag to paint). Drag a note up/down or scroll to change it. "
-                "Click a step number to move the step-record cursor.");
+    setTooltip ("Click the modifier rows to toggle (drag to paint). TIE holds the previous note through the step. "
+                "Drag a note up/down or scroll to change it. Click a step number to move the step-record cursor.");
 }
 
 juce::Rectangle<int> StepGrid::rowArea (Row row) const
@@ -117,7 +127,8 @@ void StepGrid::paint (juce::Graphics& g)
 
     // row headers: symbol + name
     struct H { Row row; const char* name; int kind; };
-    const H heads[] = { { RestRow, "REST", SeqSymbols::Rest }, { SlideRow, "SLIDE", SeqSymbols::Slide },
+    const H heads[] = { { RestRow, "REST", SeqSymbols::Rest }, { TieRow, "TIE", SeqSymbols::Tie },
+                        { SlideRow, "SLIDE", SeqSymbols::Slide },
                         { AccentRow, "ACCENT", SeqSymbols::Accent }, { UpRow, "OCT UP", SeqSymbols::OctUp },
                         { DownRow, "OCT DN", SeqSymbols::OctDown } };
     g.setFont (mono (11.0f));
@@ -167,7 +178,23 @@ void StepGrid::paint (juce::Graphics& g)
 
         // note
         auto nc = cell (col, NoteRow);
-        if (st.gate)
+        if (st.isTie())
+        {
+            // the held note carries on: a bar through the cell and the note it's holding
+            const auto held = proc.bank.sounding (slot, col);
+            g.setColour (mint.withAlpha (0.10f * alpha));
+            g.fillRoundedRectangle (nc.toFloat(), 3.0f);
+            g.setColour (mint.withAlpha (0.55f * alpha));
+            g.drawRoundedRectangle (nc.toFloat(), 3.0f, 1.0f);
+            const float y = nc.getCentreY() + 6.0f;
+            g.setColour (mint.withAlpha (alpha));
+            g.fillRect (juce::Rectangle<float> (static_cast<float> (nc.getX()) - 3.0f, y - 1.5f, nc.getWidth() + 6.0f, 3.0f));
+            g.setFont (mono (11.0f));
+            g.setColour ((held.gate ? text : dim).withAlpha (0.8f * alpha));
+            juce::String name = held.gate ? juce::String (noteNames[held.note]) + (held.note == 12 ? "'" : "") : juce::String ("TIE");
+            g.drawText (name, nc.withTrimmedBottom (nc.getHeight() / 2), juce::Justification::centred);
+        }
+        else if (st.gate)
         {
             g.setColour (orange.withAlpha ((st.accent ? 0.35f : 0.18f) * alpha));
             g.fillRoundedRectangle (nc.toFloat(), 3.0f);
@@ -197,11 +224,13 @@ void StepGrid::paint (juce::Graphics& g)
         }
 
         // modifier cells
-        const bool on[] = { ! st.gate, st.slide, st.accent, st.up, st.down };
-        for (int m = 0; m < 5; ++m)
+        const bool on[] = { ! st.gate, st.isTie(), st.slide, st.accent, st.up, st.down };
+        for (int m = 0; m < 6; ++m)
         {
             auto mc = cell (col, static_cast<Row> (RestRow + m)).toFloat();
             const auto c = rowColour (m);
+            // a tied step ignores its accent and octave: show them faded (they return if the tie is removed)
+            const float alpha = (st.isTie() && m >= SeqSymbols::Accent ? 0.35f : 1.0f) * (inside ? 1.0f : 0.28f);
             if (on[m])
             {
                 g.setColour (c.withAlpha (0.18f * alpha));
@@ -261,12 +290,12 @@ void StepGrid::mouseDown (const juce::MouseEvent& e)
                              {
                                  if (safe == nullptr || r <= 0) return;
                                  auto s = ctx.proc.bank.get (slot, col);
-                                 s.note = r - 1; s.gate = true;
+                                 s.note = r - 1; s.gate = true; s.tie = false;
                                  ctx.proc.bank.set (slot, col, s);
                              });
             return;
         }
-        if (! st.gate) { st.gate = true; proc.bank.set (slot, col, st); }
+        if (! st.gate || st.tie) { st.gate = true; st.tie = false; proc.bank.set (slot, col, st); }   // a note, not a rest / tie
         dragRow = NoteRow;
         dragCol = col;
         dragStartNote = st.note;
@@ -283,6 +312,7 @@ void StepGrid::mouseDown (const juce::MouseEvent& e)
     switch (row)
     {
         case RestRow:   paintValue = st.gate; break;      // gate on -> make it a rest
+        case TieRow:    paintValue = ! st.isTie(); break;
         case SlideRow:  paintValue = ! st.slide; break;
         case AccentRow: paintValue = ! st.accent; break;
         case UpRow:     paintValue = ! st.up; break;
@@ -299,7 +329,8 @@ void StepGrid::applyPaint (int col)
     auto st = proc.bank.get (slot, col);
     switch (dragRow)
     {
-        case RestRow:   st.gate = ! paintValue; break;
+        case RestRow:   st.gate = ! paintValue; if (paintValue) st.tie = false; break;
+        case TieRow:    st.tie = paintValue; if (paintValue) st.gate = true; break;
         case SlideRow:  st.slide = paintValue; break;
         case AccentRow: st.accent = paintValue; break;
         case UpRow:     st.up = paintValue; if (paintValue) st.down = false; break;
@@ -351,6 +382,7 @@ void StepGrid::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheel
     const int slot = proc.getEditSlot();
     auto st = proc.bank.get (slot, col);
     st.gate = true;
+    st.tie = false;
     st.note = juce::jlimit (0, 12, st.note + (w.deltaY > 0 ? 1 : -1));
     proc.bank.set (slot, col, st);
 }
@@ -489,7 +521,7 @@ void MiniKeyboard::paint (juce::Graphics& g)
     const int slot = ctx.proc.getEditSlot();
     if (ctx.proc.getPlayingSlot() == slot && ctx.proc.getPlayingStep() >= 0)
     {
-        const auto st = ctx.proc.bank.get (slot, ctx.proc.getPlayingStep());
+        const auto st = ctx.proc.bank.sounding (slot, ctx.proc.getPlayingStep());   // a tie shows the held note
         if (st.gate) playingKey = st.note;
     }
     for (int pass = 0; pass < 2; ++pass)
@@ -557,14 +589,15 @@ SequencerPanel::SequencerPanel (UiContext& c)
     recButton.setClickingTogglesState (true);
     recButton.setColour (juce::TextButton::buttonOnColourId, pink);
     recButton.setTooltip ("While playing: live record (notes are quantised to the nearest step). "
-                          "While stopped: step record at the yellow cursor. Overlapping notes = slide, velocity 100+ = accent.");
+                          "While stopped: step record at the yellow cursor (TIE holds the previous note). "
+                          "Overlapping notes = slide, velocity 100+ = accent.");
     recButton.onClick = [this]
     {
         ctx.proc.setRecord (recButton.getToggleState());
         if (recButton.getToggleState() && ! ctx.proc.isSeqRunning()) ctx.proc.setEditStep (0);
     };
 
-    for (auto* b : { &kbDown, &kbUp, &accButton, &lenDown, &lenUp, &shiftLeft, &shiftRight, &randButton, &clearButton, &restButton })
+    for (auto* b : { &kbDown, &kbUp, &accButton, &lenDown, &lenUp, &shiftLeft, &shiftRight, &randButton, &clearButton, &restButton, &tieButton })
         addAndMakeVisible (b);
     accButton.setClickingTogglesState (true);
     accButton.setColour (juce::TextButton::buttonOnColourId, pink);
@@ -593,7 +626,17 @@ SequencerPanel::SequencerPanel (UiContext& c)
         auto& p = ctx.proc;
         const int slot = p.getEditSlot(), step = p.getEditStep();
         auto st = p.bank.get (slot, step);
-        st.gate = false; st.slide = false;
+        st.gate = false; st.slide = false; st.tie = false;
+        p.bank.set (slot, step, st);
+        p.setEditStep ((step + 1) % p.bank.length (slot));
+    };
+    tieButton.setTooltip ("Step record: hold the previous note through the cursor step and move on");
+    tieButton.onClick = [this]
+    {
+        auto& p = ctx.proc;
+        const int slot = p.getEditSlot(), step = p.getEditStep();
+        auto st = p.bank.get (slot, step);
+        st.gate = true; st.tie = true; st.slide = false;
         p.bank.set (slot, step, st);
         p.setEditStep ((step + 1) % p.bank.length (slot));
     };
@@ -700,6 +743,8 @@ void SequencerPanel::resized()
     clearButton.setBounds (tools.removeFromLeft (76));
     tools.removeFromLeft (8);
     restButton.setBounds (tools.removeFromLeft (70));
+    tools.removeFromLeft (8);
+    tieButton.setBounds (tools.removeFromLeft (60));
     r.removeFromTop (8);
     grid.setBounds (r);
 }
@@ -735,7 +780,7 @@ juce::String SequencerPanel::statusText() const
     auto& p = ctx.proc;
     const bool rec = p.isRecordArmed(), running = p.isSeqRunning();
     if (rec && running && ! p.isTriggeredByMidi()) return "REC // LIVE - PLAY NOTES, THEY'RE QUANTISED TO THE NEAREST STEP";
-    if (rec && ! running) return "STEP REC // STEP " + juce::String (p.getEditStep() + 1) + " - PLAY A KEY, REST FOR A REST";
+    if (rec && ! running) return "STEP REC // STEP " + juce::String (p.getEditStep() + 1) + " - PLAY A KEY, REST FOR A REST, TIE TO HOLD";
     const bool free = p.apvts.getRawParameterValue ("seq_mode")->load() >= 0.5f;
     if (running)
     {

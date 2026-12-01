@@ -16,6 +16,7 @@ namespace Theme
     const juce::Colour orange  { 0xffff7a1a };
     const juce::Colour pink    { 0xffff2e93 };
     const juce::Colour cyan    { 0xff3de8ff };
+    const juce::Colour mint    { 0xff5dffa8 };   // sequencer TIE
     const juce::Colour lcdBg   { 0xff0a0820 };
     const juce::Colour learn   { 0xffffe14d };   // MIDI learn highlight
 
