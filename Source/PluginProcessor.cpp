@@ -431,6 +431,7 @@ void BasslineAudioProcessor::handleMidi (const juce::MidiMessage& m, int sample,
     {
         role = Role::Trigger;
         triggerNotes.push (note);
+        playRequested.store (false);              // the key takes over from PLAY: its note-off stops the pattern
         editSlot.store (slot);                    // the editor follows the slot the DAW plays
         const bool retrig = pv (ix.start) < 0.5f;
         if (seq.isRunning() && seqFromTrigger && ! retrig)

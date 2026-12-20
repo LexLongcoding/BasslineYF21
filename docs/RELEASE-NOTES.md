@@ -1,4 +1,10 @@
-## Bassline YF-21 v0.1.5
+## Bassline YF-21 v0.1.6
+
+- **Fixed: a pattern now stops when its slot key's note ends.** If PLAY had been switched on, releasing a slot's
+  trigger key (or the DAW's note ending) handed the slot back to PLAY, so the pattern carried on. Now a trigger
+  key switches PLAY off and takes over: the pattern plays for exactly as long as the MIDI note, then stops.
+
+## v0.1.5
 
 - New: **TIE** for sequencer steps, as on the 303. A tied step plays no new note: the note before it keeps
   sounding through the step without retriggering, so chained ties make long notes. A SLIDE on the note or on

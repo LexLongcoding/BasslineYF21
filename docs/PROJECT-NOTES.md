@@ -21,6 +21,7 @@ Name is a Macross Plus reference (owner's choice). References: Roland TB-303, Ko
     consumes the next MIDI note, saved in YF21Extra/slotKeys. Not parameters. Old projects: `seq_trigoct`
     (v0.1.0-0.1.1) and `seq_trigbase` (v0.1.2-0.1.3) are converted to chromatic keys from their start note.
   - Note-offs are routed by each note's role at note-on (Live / Trigger / Transpose), never by current state:
+  - v0.1.6 (owner bug, 2026-12-19): a slot key switches PLAY off, so its note-off stops the pattern (PLAY used to take the slot back over).
     fixes stuck drones reported by the owner (overlap into a slot key, mode change, DAW stop without note-offs).
     DAW play -> stop releases everything MIDI was holding. PANIC = release + stop + voice.reset().
   - DAW loops (owner: step 1 skipped on repeat): host position arrives once per block, so a slot key re-sent at

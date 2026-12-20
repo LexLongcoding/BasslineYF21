@@ -171,6 +171,24 @@ int main (int argc, char** argv)
         writeWav (outDir.getChildFile ("pattern_slot1.wav"), x);
     }
 
+    // ---------------------------------------------------------------- the key's note length decides (bug report 2026-12-19)
+    for (int startMode = 0; startMode < 2; ++startMode)
+    {
+        // PLAY was on: holding a slot key takes over, and its note-off stops the pattern mid-bar
+        auto p = fresh();
+        TestPlayHead ph; ph.playing = true; ph.bpm = 120.0;
+        p->setPlayHead (&ph);
+        setParam (*p, "seq_start", (float) startMode);
+        p->setPlay (true);
+        const auto off = static_cast<juce::int64> (1.35 * fs) + 37;   // mid-step, mid-block
+        auto x = render (*p, 4.0, { { 0, juce::MidiMessage::noteOn (1, 24, 0.8f) },
+                                    { off, juce::MidiMessage::noteOff (1, 24) } }, &ph);
+        check (rms (x, 0, static_cast<size_t> (off)) > 0.05f, startMode == 0 ? "RETRIG: slot key plays over PLAY" : "SYNC: slot key plays over PLAY");
+        check (rms (x, static_cast<size_t> (off) + 4800) < 0.002f && ! p->isSeqRunning() && ! p->isPlayRequested(),
+               "...and its note-off stops the pattern (PLAY doesn't take over again)");
+        p->setPlayHead (nullptr);
+    }
+
     // ---------------------------------------------------------------- trigger octave option
     {
         auto p = fresh();
